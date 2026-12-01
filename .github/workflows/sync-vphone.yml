@@ -1,0 +1,92 @@
+name: sync-vphone
+
+# Automatically keep vphone-launchpad and vphone-skills casks up to date with
+# upstream Lakr233/vphone-cli releases. Runs twice daily and on demand.
+
+on:
+  schedule:
+    # Runs twice daily at 7:23 and 19:23 UTC
+    - cron: "23 7,19 * * *"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish (default is the newest signed release)
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vphone-sync
+  cancel-in-progress: false
+
+env:
+  # Pinned upstream commit for scripts/brew-cask.zsh
+  # To update: fetch the new commit SHA and script sha256, review the diff at
+  # https://github.com/Lakr233/vphone-cli/compare/CURRENT_SHA...NEW_SHA and
+  # update both values below if the changes are acceptable.
+  UPSTREAM_COMMIT: "1182a93378d54bd71b472f420635638c3d7eca15"
+  SCRIPT_SHA256: "fe86b2692c08115e85aa799fae0adabd5231d46b7671781ab15781f78ea36cdf"
+
+jobs:
+  sync:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - name: Checkout tap
+        uses: actions/checkout@v4
+
+      - name: Fetch and verify upstream script
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          
+          # Download the pinned upstream script
+          script_url="https://raw.githubusercontent.com/Lakr233/vphone-cli/$UPSTREAM_COMMIT/scripts/brew-cask.zsh"
+          curl -fsSL -o brew-cask.zsh "$script_url"
+          
+          # Verify sha256
+          actual_sha=$(shasum -a 256 brew-cask.zsh | awk '{print $1}')
+          if [ "$actual_sha" != "$SCRIPT_SHA256" ]; then
+            echo "::error::Script sha256 mismatch. Expected $SCRIPT_SHA256 but got $actual_sha"
+            exit 1
+          fi
+          
+          chmod +x brew-cask.zsh
+          echo "✓ Script verified"
+
+      - name: Publish casks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+          TAP_REPO: securityvoid/homebrew-tap
+        run: |
+          set -euo pipefail
+          rc=0
+          
+          if [ -n "${INPUT_TAG:-}" ]; then
+            # Manual dispatch with specific tag
+            zsh ./brew-cask.zsh "$INPUT_TAG" --tap "$TAP_REPO" --push . || rc=$?
+          else
+            # Automatic sync: fetch recent releases
+            all=$(gh release list --repo Lakr233/vphone-cli --limit 30 \
+              --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName')
+            tags=$(printf '%s\n' "$all" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' || true)
+            
+            if [ -z "$tags" ]; then
+              echo "::notice::No release to publish."
+              exit 0
+            fi
+            
+            zsh ./brew-cask.zsh $tags --tap "$TAP_REPO" --push . || rc=$?
+          fi
+          
+          # Exit code 3 means no release has both required assets yet
+          if [ "$rc" -eq 3 ]; then
+            echo "::notice::No release has both the notarized Launchpad zip and the skills zip yet; nothing published."
+            exit 0
+          fi
+          
+          exit "$rc"
