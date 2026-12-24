@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 cask "vphone-launchpad" do
-  version "3.3.1"
-  sha256 "80cd0040c877ba70a5f1ede4119bab5e4e6aad0950a90c08e83929c2056483b7"
+  version "3.4.0"
+  sha256 "1b240f7bd6d5eb2b1ebef521d97f4a996f992fe33657fbe91f3642fa1f4402cd"
 
   url "https://github.com/Lakr233/vphone-cli/releases/download/#{version}/vphone-launchpad-#{version}-notarized.zip"
   name "vphone-launchpad"
