@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 cask "vphone-skills" do
-  version "3.4.0"
-  sha256 "a3f1ab9667ef804667899e503aee0fa35371ea65f768be9a80d7a5ae1b47734a"
+  version "3.4.3"
+  sha256 "6636ffb994757b13eb2db3db31cb82c564b1e388dd8bbe4c375192c32911de92"
 
   url "https://github.com/Lakr233/vphone-cli/releases/download/#{version}/vphone-skills-#{version}.zip"
   name "vphone-skills"
